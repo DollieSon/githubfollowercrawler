@@ -12,8 +12,8 @@ pub struct ConnectionUser{
 
 #[derive(Debug,Serialize,Deserialize)]
 pub struct ExpectedResponse{
-    pub login:String,
-    pub id:u32,
+    pub login:String, //Username
+    pub id:u32, //UID
     #[serde(rename = "type")]
-    pub utype:String,
+    pub utype:String, // OrgType
 }
