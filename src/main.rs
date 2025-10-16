@@ -2,12 +2,15 @@ use std::env;
 
 use chrono::Utc;
 use dotenvy::dotenv;
-use mongodb::{Client, Collection, bson::doc};
+use futures::future::join_all;
+use mongodb::{Client, Collection, bson::{doc, to_document}, options::{FindOneAndDeleteOptions, UpdateOptions}};
 use serde::{Deserialize, Serialize};
 
 use crate::ExLib::model::{ConnectionUnit, ConnectionUser, ExpectedResponse, QueueItem};
 
 pub mod ExLib;
+
+const DATABASE:&str = "github_linked_db";
 
 #[derive(Serialize,Deserialize,Debug)]
 struct Person{
@@ -25,6 +28,7 @@ async fn main() {
     // get starting node (Assume its not in collection)
     let username = "DollieSon".to_string();
     let info = get_user(&username).await;
+    println!("Getting Account Info");
     let mut res = ConnectionUser{
         uid: info.id,
         username:info.login,
@@ -32,6 +36,7 @@ async fn main() {
         following:Vec::new(), // temp
         last_updated:Utc::now()
     };
+    println!("Getting Acc Followers/ing");
     let follow = get_follow(&res.username).await;
     res.followers = follow.0.iter().map(|x|{
         ConnectionUnit{
@@ -43,10 +48,40 @@ async fn main() {
             id:x.id
         }
     }).collect();
+    println!("Parsed Github API");
     insert_Connection(&client, &res).await;
+    println!("Sending Followers/ing");
     //check if they already exist in database
+    upsert_queue(&client, follow.0).await;
+    upsert_queue(&client, follow.1).await;
+    let topmost = get_topQueue(&client).await;
+    if let Ok(x) = topmost{
+        let something = x.unwrap();
+        println!("{}",something.id);
+    }
 }
 
+async fn upsert_queue(client:&Client,queue: Vec<QueueItem>){
+    let col: Collection<QueueItem> = client.database(DATABASE).collection("Queue");
+    
+    let fut = queue.iter().map(|item| async {
+        let filter = doc! {"id":item.id};
+        let doc = to_document(item).expect("Erorr on serialization");
+        let update = doc! {"$setOnInsert": doc};
+        let opts = UpdateOptions::builder().upsert(true).build();
+        col.update_one(filter,update).with_options(opts).await.unwrap()
+    });
+    let result = join_all(fut).await;
+}
+
+async fn get_topQueue(client:&Client)-> Result<Option<QueueItem>, mongodb::error::Error>{
+    let col: Collection<QueueItem> = client.database(DATABASE).collection("Queue");
+    let options = FindOneAndDeleteOptions::builder()
+    .sort(doc!{"_id": 1 })
+    .build();
+    let res = col.find_one_and_delete(doc! {}).with_options(options).await;
+    return res;
+}
 
 async fn insert_Connection(client:&Client,user:&ConnectionUser){
     let col:Collection<ConnectionUser> = client.database("github_linked_db").collection("Recorded");
