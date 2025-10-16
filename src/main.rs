@@ -11,6 +11,8 @@ use crate::ExLib::model::{ConnectionUnit, ConnectionUser, ExpectedResponse, Queu
 pub mod ExLib;
 
 const DATABASE:&str = "github_linked_db";
+const CLC_QUEUE:&str = "Queue";
+const CLC_MAIN:&str = "Recorded";
 
 #[derive(Serialize,Deserialize,Debug)]
 struct Person{
@@ -62,7 +64,7 @@ async fn main() {
 }
 
 async fn upsert_queue(client:&Client,queue: Vec<QueueItem>){
-    let col: Collection<QueueItem> = client.database(DATABASE).collection("Queue");
+    let col: Collection<QueueItem> = client.database(DATABASE).collection(CLC_QUEUE);
     
     let fut = queue.iter().map(|item| async {
         let filter = doc! {"id":item.id};
@@ -75,7 +77,7 @@ async fn upsert_queue(client:&Client,queue: Vec<QueueItem>){
 }
 
 async fn get_topQueue(client:&Client)-> Result<Option<QueueItem>, mongodb::error::Error>{
-    let col: Collection<QueueItem> = client.database(DATABASE).collection("Queue");
+    let col: Collection<QueueItem> = client.database(DATABASE).collection(CLC_QUEUE);
     let options = FindOneAndDeleteOptions::builder()
     .sort(doc!{"_id": 1 })
     .build();
@@ -84,12 +86,22 @@ async fn get_topQueue(client:&Client)-> Result<Option<QueueItem>, mongodb::error
 }
 
 async fn insert_Connection(client:&Client,user:&ConnectionUser){
-    let col:Collection<ConnectionUser> = client.database("github_linked_db").collection("Recorded");
+    let col:Collection<ConnectionUser> = client.database(DATABASE).collection(CLC_MAIN);
     let res = col.insert_one(user).await.expect("Err, Shit");
 }
 
 async fn is_recorded(client:&Client,uid:&u32)->bool{
-    let col:Collection<ConnectionUser> = client.database("github_linked_db").collection("Recorded");
+    let col:Collection<ConnectionUser> = client.database(DATABASE).collection(CLC_MAIN);
+    let res = col.find_one(doc! {
+        "uid":uid
+    }).await.unwrap();
+    if let Some(_) = res{
+        return true;
+    }
+    return false;
+}
+async fn is_queued(client:&Client,uid:&u32)->bool{
+    let col:Collection<ConnectionUser> = client.database(DATABASE).collection(CLC_QUEUE);
     let res = col.find_one(doc! {
         "uid":uid
     }).await.unwrap();
@@ -119,8 +131,8 @@ async fn  get_user(username:&String)->ExpectedResponse{
     return users;
 }
 // followers , following
-async fn get_follow(username:&String)->(Vec<QueueItem>,Vec<QueueItem>){
-    let res = github_fetch("DollieSon".to_string(), "followers".to_string()).await;
+async fn get_follow(username:&str)->(Vec<QueueItem>,Vec<QueueItem>){
+    let res = github_fetch(username, "followers").await;
     let followers:Vec<QueueItem> = res.iter().map(|x|{
         QueueItem{
             id: x.id,
@@ -128,7 +140,7 @@ async fn get_follow(username:&String)->(Vec<QueueItem>,Vec<QueueItem>){
         }
     }).collect();
 
-    let res = github_fetch("DollieSon".to_string(), "following".to_string()).await;
+    let res = github_fetch(username, "following").await;
     let following:Vec<QueueItem> = res.iter().map(|x|{
         QueueItem{
             id: x.id,
@@ -141,7 +153,7 @@ async fn get_follow(username:&String)->(Vec<QueueItem>,Vec<QueueItem>){
 }
 // TO ADD: Pagination Handling
 // Linker = "followers"/"following"
-async fn github_fetch(username:String,linker:String)-> Vec<ExpectedResponse>{
+async fn github_fetch(username:&str,linker:&str)-> Vec<ExpectedResponse>{
     let client = reqwest::Client::builder()
     .timeout(std::time::Duration::from_secs(10))
     .build()
@@ -157,5 +169,8 @@ async fn github_fetch(username:String,linker:String)-> Vec<ExpectedResponse>{
         println!("response error");
     }
     let users: Vec<ExpectedResponse> = resp.json().await.unwrap();
-    return users;
+    let res:Vec<ExpectedResponse> = users.into_iter()
+    .filter(|x| x.utype != "Organization")
+    .collect();
+    return res;
 }
