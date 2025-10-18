@@ -7,7 +7,9 @@ pub struct ConnectionUser{
     pub username : String,
     pub following : Vec<ConnectionUnit>,
     pub followers : Vec<ConnectionUnit>,
-    pub last_updated : DateTime<Utc>
+    pub last_updated : DateTime<Utc>,
+    #[serde(rename = "type")]
+    pub utype:String, // OrgType
 }
 
 #[derive(Debug,Serialize,Deserialize)]
@@ -27,4 +29,5 @@ pub struct ConnectionUnit{
 pub struct QueueItem{
     pub id:u32,
     pub username:String,
+    pub utype:String,
 }
