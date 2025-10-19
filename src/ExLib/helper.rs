@@ -35,6 +35,10 @@ pub async fn get_topQueue(client:&Client)-> Result<Option<QueueItem>, mongodb::e
 }
 
 pub async fn insert_Connection(client:&Client,user:&ConnectionUser){
+    if(is_recorded(client, &user.uid).await){
+        println!("{} is already recorded",user.username);
+        return;
+    }
     let col:Collection<ConnectionUser> = client.database(DATABASE).collection(CLC_MAIN);
     let res = col.insert_one(user).await.expect("Err, Shit");
 }
