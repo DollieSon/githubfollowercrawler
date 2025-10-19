@@ -31,11 +31,15 @@ async fn main() {
     let token = env::var("TOKEN").expect("TOKEN NOT FOOUND");
     
     // queue_start(mongo_uri, token);
-    start_with(mongo_uri, token, "DollieSon".to_string());
+    start_with(mongo_uri, token, "DollieSon".to_string()).await;
 }
 
 async fn main_loop(info:&QueueItem,service:&mut ExLibService){
-    println!("Getting Account Info : {}",info.username);
+    if service.is_recorded(&info.id).await{
+        println!("x-");
+        return;
+    }
+    // println!("Getting Account Info : {}",info.username);
     let mut res = ConnectionUser{
         uid: info.id,
         username:info.username.clone(),
@@ -44,7 +48,7 @@ async fn main_loop(info:&QueueItem,service:&mut ExLibService){
         last_updated:Utc::now(),
         utype:info.utype.clone()
     };   
-    println!("Getting Acc Followers/ing");
+    // println!("Getting Acc Followers/ing");
     let follow = service.get_follow(&res.username).await;
     res.followers = follow.0.iter().map(|x|{
         ConnectionUnit{
@@ -56,9 +60,9 @@ async fn main_loop(info:&QueueItem,service:&mut ExLibService){
             id:x.id
         }
     }).collect();
-    println!("Parsed Github API");
+    // println!("Parsed Github API");
     service.insert_Connection( &res).await;
-    println!("Sending Followers/ing");
+    // println!("Sending Followers/ing");
     //check if they already exist in database
     service.upsert_queue(follow.0).await;
     service.upsert_queue(follow.1).await;
@@ -88,12 +92,12 @@ async fn queue_start(uri:String,token:String){
 
         main_loop(&info, &mut service).await; // most important stuff
 
-        if loops%3 == 0 {
+        if loops%10 == 0 {
             println!("Waiting for a moment...");
             sleep(Duration::from_secs(3)).await;
         }
         loops +=1;
-        if loops >= 500 {
+        if loops >= 3000 {
             break;
         }
     }
@@ -113,7 +117,7 @@ async fn start_with(uri:String,token:String,username:String){
         username: search.login,
         utype: search.utype
     };
-    if(!service.is_queued(&info.id).await && !service.is_recorded(&info.id).await){
+    if(!(service.is_queued(&info.id).await) && !(service.is_recorded(&info.id).await)){
         service.upsert_queue(vec![info]).await;
     }
     queue_start(uri, token).await;

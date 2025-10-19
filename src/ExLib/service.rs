@@ -172,10 +172,13 @@ impl ExLibService{
             users.into_iter()
             .filter(|x| !x.utype.contains("Organization"))
         ).collect();
-        if ulen <= 100{
+        if ulen < 100{
             break;
         }
         page+=1;
+        if page >= 20 {
+            println!("Yeah, this guy is too much");
+        }
         }
         return res;
     }
