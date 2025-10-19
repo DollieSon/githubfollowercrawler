@@ -5,4 +5,5 @@ pub enum ExLibStats{
     FOLLOWING_FETCH, // times github fetched following
     FOLLOWER_FETCH, // times github fetched followers
     USER_FETCH, // times fetched user_profile from github
+    USERS_UPSERTED,
 }

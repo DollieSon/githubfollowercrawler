@@ -39,7 +39,7 @@ impl ExLibService{
             col.update_one(filter,update).with_options(opts).await.unwrap()
         });
         let result = join_all(fut).await; // ??
-        // insert stats here
+        *self.statistics.entry(ExLibStats::USERS_UPSERTED).or_insert(0) += result.len() as i32;
     }
     
     pub async fn get_topQueue(&mut self)-> Result<Option<QueueItem>, mongodb::error::Error>{
@@ -53,6 +53,8 @@ impl ExLibService{
 
         let res = col.find_one_and_delete(doc! {})
         .with_options(options).await;
+
+        *self.statistics.entry(ExLibStats::QUEUE_POPPED).or_insert(0) += 1;
         return res;
     }
 
@@ -65,6 +67,7 @@ impl ExLibService{
         .database(&self.database)
         .collection(&self.record_cl);
 
+        *self.statistics.entry(ExLibStats::CONNECTION_MADE).or_insert(0) += 1;
         let res = col.insert_one(user).await.expect("Err, Shit");
     }
     
@@ -113,6 +116,7 @@ impl ExLibService{
             println!("response error");
         }
         let users: ExpectedResponse = resp.json().await.unwrap();
+        *self.statistics.entry(ExLibStats::USER_FETCH).or_insert(0) += 1;
         return users;
     }
     // followers , following
@@ -126,6 +130,7 @@ impl ExLibService{
             }
         }).collect();
 
+        *self.statistics.entry(ExLibStats::FOLLOWER_FETCH).or_insert(0) += followers.len() as i32;
         let res = self.github_fetch(username, "following").await;
         let following:Vec<QueueItem> = res.iter().map(|x|{
             QueueItem{
@@ -135,6 +140,7 @@ impl ExLibService{
             }
         }).collect();
 
+        *self.statistics.entry(ExLibStats::FOLLOWING_FETCH).or_insert(0) += following.len() as i32;
         return (followers,following);
     }
     // TO ADD: Pagination Handling
