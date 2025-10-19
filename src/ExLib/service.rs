@@ -178,6 +178,7 @@ impl ExLibService{
         page+=1;
         if page >= 20 {
             println!("Yeah, this guy is too much");
+            break;
         }
         }
         return res;

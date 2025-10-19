@@ -97,7 +97,7 @@ async fn queue_start(uri:String,token:String){
             sleep(Duration::from_secs(3)).await;
         }
         loops +=1;
-        if loops >= 3000 {
+        if loops >= 500 {
             break;
         }
     }
@@ -120,5 +120,24 @@ async fn start_with(uri:String,token:String,username:String){
     if(!(service.is_queued(&info.id).await) && !(service.is_recorded(&info.id).await)){
         service.upsert_queue(vec![info]).await;
     }
-    queue_start(uri, token).await;
+    let mut handle = Vec::new();
+    for _ in 0..5{
+        let uri_t = uri.clone();
+        let token_t = token.clone();
+        let h = tokio::spawn(async move{
+            queue_start(uri_t, token_t).await;
+        });
+        handle.push(h);
+    }
+    let res = join_all(handle).await;
+    for (ind,r) in res.into_iter().enumerate(){
+        match r {
+            Ok(x)=>{
+                println!("{} task success",ind);
+            }
+            Err(x)=>{
+                println!("{} task error {:?}",ind,x);
+            }
+        }
+    }
 }
