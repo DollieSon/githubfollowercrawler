@@ -7,7 +7,7 @@ use mongodb::{Client, Collection, bson::{doc, to_document}, options::{FindOneAnd
 use serde::{Deserialize, Serialize};
 use tokio::time::sleep;
 use std::time::Duration;
-use crate::ExLib::model::{ConnectionUnit, ConnectionUser, ExpectedResponse, QueueItem};
+use crate::ExLib::{model::{ConnectionUnit, ConnectionUser, ExpectedResponse, QueueItem}, service::ExLibService};
 
 pub mod ExLib;
 use ExLib::helper::*;
@@ -25,60 +25,96 @@ struct Person{
 
 #[tokio::main]
 async fn main() {
-    // // println!("Hello, world!");
-    // dotenv().ok();
-    // let mongo_uri = env::var("MONGO_URI").expect("MONGO URI NOT FOOUND");
-    // let token = env::var("TOKEN").expect("TOKEN NOT FOOUND");
-    // let client = mongodb::Client::with_uri_str(mongo_uri).await.unwrap();
-    // // get starting node (Assume its not in collection)
-    // let mut loops = 0;
-    // let username = "DollieSon".to_string();
-    // let thing = get_user(&username,&token).await;
-    // let mut info:QueueItem = QueueItem { id: thing.id, username: thing.login,utype:"User".to_string() };
-    // loop {
-    //     println!("Getting Account Info : {}",info.username);
-    //     let mut res = ConnectionUser{
-    //         uid: info.id,
-    //         username:info.username.clone(),
-    //         followers:Vec::new(), // temp
-    //         following:Vec::new(), // temp
-    //         last_updated:Utc::now(),
-    //         utype:info.utype.clone()
-    //     };   
-    //     println!("Getting Acc Followers/ing");
-    //     let follow = get_follow(&res.username,&token).await;
-    //     res.followers = follow.0.iter().map(|x|{
-    //         ConnectionUnit{
-    //             id:x.id
-    //         }
-    //     }).collect();
-    //     res.following = follow.1.iter().map(|x|{
-    //         ConnectionUnit{
-    //             id:x.id
-    //         }
-    //     }).collect();
-    //     println!("Parsed Github API");
-    //     insert_Connection(&client, &res).await;
-    //     println!("Sending Followers/ing");
-    //     //check if they already exist in database
-    //     upsert_queue(&client, follow.0).await;
-    //     upsert_queue(&client, follow.1).await;
-    //     let topmost = get_topQueue(&client).await;
-    //     if let Ok(x) = topmost{
-    //         let something = x.unwrap();
-    //         println!("topmost :{}",something.username);
-    //         info = something;
-    //     } else if let Err(e) = topmost {
-    //         println!("Queue is empty / {}",e.to_string());
-    //         break;
-    //     }
-    //     if loops%3 == 0 {
-    //         println!("Waiting for a moment...");
-    //         sleep(Duration::from_secs(3)).await;
-    //     }
-    //     loops +=1;
-    //     if loops >= 100 {
-    //         break;
-    //     }
-    // }
+    // println!("Hello, world!");
+    dotenv().ok();
+    let mongo_uri = env::var("MONGO_URI").expect("MONGO URI NOT FOOUND");
+    let token = env::var("TOKEN").expect("TOKEN NOT FOOUND");
+    
+    // queue_start(mongo_uri, token);
+    start_with(mongo_uri, token, "DollieSon".to_string());
+}
+
+async fn main_loop(info:&QueueItem,service:&mut ExLibService){
+    println!("Getting Account Info : {}",info.username);
+    let mut res = ConnectionUser{
+        uid: info.id,
+        username:info.username.clone(),
+        followers:Vec::new(), // temp
+        following:Vec::new(), // temp
+        last_updated:Utc::now(),
+        utype:info.utype.clone()
+    };   
+    println!("Getting Acc Followers/ing");
+    let follow = service.get_follow(&res.username).await;
+    res.followers = follow.0.iter().map(|x|{
+        ConnectionUnit{
+            id:x.id
+        }
+    }).collect();
+    res.following = follow.1.iter().map(|x|{
+        ConnectionUnit{
+            id:x.id
+        }
+    }).collect();
+    println!("Parsed Github API");
+    service.insert_Connection( &res).await;
+    println!("Sending Followers/ing");
+    //check if they already exist in database
+    service.upsert_queue(follow.0).await;
+    service.upsert_queue(follow.1).await;
+}
+
+async fn queue_start(uri:String,token:String){
+    let client = mongodb::Client::with_uri_str(uri).await.unwrap();
+    let mut service = ExLibService::new(
+        "github_linked_db".to_string(), 
+        "Queue".to_string(),
+        "Record".to_string(), 
+        token.to_string(), 
+        client
+    );
+    let mut info = QueueItem { id: 0, username: "Something".to_string() ,utype: "User".to_string() };
+    let mut loops = 1;
+    loop {
+        let topmost = service.get_topQueue().await;
+        if let Ok(x) = topmost{
+            let something = x.unwrap();
+            println!("topmost :{}",something.username);
+            info = something;
+        } else if let Err(e) = topmost {
+            println!("Queue is empty / {}",e.to_string());
+            break;
+        }
+
+        main_loop(&info, &mut service).await; // most important stuff
+
+        if loops%3 == 0 {
+            println!("Waiting for a moment...");
+            sleep(Duration::from_secs(3)).await;
+        }
+        loops +=1;
+        if loops >= 500 {
+            break;
+        }
+    }
+}
+async fn start_with(uri:String,token:String,username:String){
+    let client = mongodb::Client::with_uri_str(&uri).await.unwrap();
+    let mut service = ExLibService::new(
+        "github_linked_db".to_string(), 
+        "Queue".to_string(),
+        "Record".to_string(), 
+        token.to_string(), 
+        client
+    );
+    let search = service.get_user(&username).await;
+    let info = QueueItem { 
+        id: search.id, 
+        username: search.login,
+        utype: search.utype
+    };
+    if(!service.is_queued(&info.id).await && !service.is_recorded(&info.id).await){
+        service.upsert_queue(vec![info]).await;
+    }
+    queue_start(uri, token).await;
 }

@@ -150,7 +150,12 @@ impl ExLibService{
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .expect("error on building shit");
-        let line = format!("https://api.github.com/users/{}/{}",username,linker);
+
+        let mut page = 1;
+        let mut res = Vec::new();
+        loop {
+
+        let line = format!("https://api.github.com/users/{}/{}?per_page=100&page={}",username,linker,page);
         let resp = client
         .request(reqwest::Method::GET, line)
         .header("User-Agent", "DollieSon")
@@ -162,9 +167,16 @@ impl ExLibService{
             println!("response error");
         }
         let users: Vec<ExpectedResponse> = resp.json().await.unwrap();
-        let res:Vec<ExpectedResponse> = users.into_iter()
-        .filter(|x| !x.utype.contains("Organization"))
-        .collect();
+        let ulen = users.len();
+        res = res.into_iter().chain(
+            users.into_iter()
+            .filter(|x| !x.utype.contains("Organization"))
+        ).collect();
+        if ulen <= 100{
+            break;
+        }
+        page+=1;
+        }
         return res;
     }
 }
