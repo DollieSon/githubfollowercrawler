@@ -1,8 +1,8 @@
-use std::{env, slice::GetDisjointMutError};
+use std::{collections::{HashMap, HashSet}, env, hash::Hash, ops::Mul, slice::GetDisjointMutError, sync::Arc};
 
 use chrono::Utc;
 use dotenvy::dotenv;
-use futures::future::join_all;
+use futures::{future::join_all, lock::Mutex};
 use mongodb::{Client, Collection, bson::{doc, to_document}, options::{FindOneAndDeleteOptions, UpdateOptions}};
 use serde::{Deserialize, Serialize};
 use tokio::time::sleep;
@@ -30,9 +30,46 @@ async fn main() {
     let mongo_uri = env::var("MONGO_URI").expect("MONGO URI NOT FOOUND");
     let token = env::var("TOKEN").expect("TOKEN NOT FOOUND");
     
-    // queue_start(mongo_uri, token);
-    start_with(mongo_uri, token, "DollieSon".to_string()).await;
+    queue_start(mongo_uri, token).await;
+    // start_with(mongo_uri, token, "DollieSon".to_string()).await;
+    // fetch_all_sins(&mongo_uri, &token).await;
 }
+
+async fn fetch_all_sins(uri: &String,token: &String) -> HashSet<u32> {
+    let sh_queue = Arc::new(Mutex::new(HashSet::<u32>::new()));
+    let sh_record = Arc::new(Mutex::new(HashSet::<u32>::new()));
+    use std::mem::{size_of,size_of_val};
+    let mut service = ExLibService::new(
+        "github_linked_db".to_string(), 
+        "Queue".to_string(),
+        "Record".to_string(), 
+        token.to_string(), 
+        uri.to_string(),
+        Arc::clone(&sh_record),
+        Arc::clone(&sh_queue)
+    ).await;
+    let set:HashSet<u32> = service.get_all_records().await.into_iter().collect();
+    // basic facts
+    let shallow = size_of_val(&set);               // struct on the stack
+    let len = set.len();                           // number of elements stored
+    let cap = set.capacity();                      // capacity (buckets / slots)
+    let elem_size = size_of::<i32>();              // size of each element
+
+    // simple, practical approximation:
+    // - shallow struct + heap for the table (we approximate heap by cap * size_of::<T>())
+    // Note: HashSet stores elements in the table itself, so cap * elem_size is a reasonable estimate for primitive types.
+    let approx_heap = cap * elem_size;
+    let approx_total = shallow + approx_heap;
+
+    println!("shallow (struct)      = {} bytes", shallow);
+    println!("len                   = {}", len);
+    println!("capacity               = {}", cap);
+    println!("size_of::<i32>()      = {} bytes", elem_size);
+    println!("approx heap (cap * elem_size) = {} bytes", approx_heap);
+    println!("approx total (shallow + heap) = {} bytes", approx_total);
+    return set;
+}
+
 
 async fn main_loop(info:&QueueItem,service:&mut ExLibService){
     if service.is_recorded(&info.id).await{
@@ -69,14 +106,17 @@ async fn main_loop(info:&QueueItem,service:&mut ExLibService){
 }
 
 async fn queue_start(uri:String,token:String){
-    let client = mongodb::Client::with_uri_str(uri).await.unwrap();
+    let sh_queue = Arc::new(Mutex::new(HashSet::<u32>::new()));
+    let sh_record = Arc::new(Mutex::new(HashSet::<u32>::new()));
     let mut service = ExLibService::new(
         "github_linked_db".to_string(), 
         "Queue".to_string(),
         "Record".to_string(), 
         token.to_string(), 
-        client
-    );
+        uri,
+        Arc::clone(&sh_record),
+        Arc::clone(&sh_queue)
+    ).await;
     let mut info = QueueItem { id: 0, username: "Something".to_string() ,utype: "User".to_string() };
     let mut loops = 1;
     loop {
@@ -97,20 +137,23 @@ async fn queue_start(uri:String,token:String){
             sleep(Duration::from_secs(3)).await;
         }
         loops +=1;
-        if loops >= 500 {
+        if loops >= 30 {
             break;
         }
     }
 }
 async fn start_with(uri:String,token:String,username:String){
-    let client = mongodb::Client::with_uri_str(&uri).await.unwrap();
+    let sh_queue = Arc::new(Mutex::new(HashSet::<u32>::new()));
+    let sh_record = Arc::new(Mutex::new(HashSet::<u32>::new()));
     let mut service = ExLibService::new(
         "github_linked_db".to_string(), 
         "Queue".to_string(),
         "Record".to_string(), 
         token.to_string(), 
-        client
-    );
+        uri.to_string(),
+        Arc::clone(&sh_record),
+        Arc::clone(&sh_queue)
+    ).await;
     let search = service.get_user(&username).await;
     let info = QueueItem { 
         id: search.id, 
