@@ -1,8 +1,8 @@
-use std::{collections::{HashMap, HashSet}, env, hash::Hash, sync::Arc};
+use std::{collections::{HashMap, HashSet}, env, hash::Hash, sync::Arc, thread};
 
 use chrono::Utc;
 use dotenvy::dotenv;
-use futures::{SinkExt, StreamExt, TryStreamExt, future::join_all, io::Cursor, lock::Mutex, stream};
+use futures::{SinkExt, StreamExt, TryStreamExt, future::join_all, io::Cursor, lock::{Mutex, MutexGuard}, stream};
 use mongodb::{Client, Collection, bson::{doc, to_document}, options::{FindOneAndDeleteOptions, UpdateOptions, ValidationLevel}};
 use serde::{Deserialize, Serialize};
 
@@ -121,9 +121,15 @@ impl ExLibService{
         let res = col.insert_one(user).await;
         match res {
             Ok(x) => {
-                let mut guard = self.record_ref.lock().await;
-                if guard.insert(user.uid) == false {
-                    eprintln!("Duplicate Key found {:}",user.uid);
+                loop {
+                    if let Some(mut guard) = self.record_ref.try_lock(){
+                        if guard.insert(user.uid) == false {
+                            eprintln!("Duplicate Key found {:}",user.uid);
+                        }
+                        break;
+                    }else {
+                        thread::sleep(std::time::Duration::from_millis(1_500));
+                    }
                 }
             }
             Err(x) => {
@@ -133,8 +139,14 @@ impl ExLibService{
     }
     
     pub async fn is_recorded(&self,uid:&u32)->bool{
-        let guard = self.record_ref.lock().await;
-        return guard.contains(uid);
+        loop {
+            if let Some(guard) = self.record_ref.try_lock(){
+                return guard.contains(uid);
+            }else{
+                println!("recorded is taken eeping");
+                thread::sleep(std::time::Duration::from_millis(1_500));
+            }
+        }
         // _____
         // |old|
         // _____
@@ -151,8 +163,14 @@ impl ExLibService{
     }
 
     pub async fn is_queued(&mut self,uid:&u32)->bool{
-        let guard = self.queue_ref.lock().await;
-        return guard.contains(uid);
+        loop {
+            if let Some(guard) = self.queue_ref.try_lock(){
+                return guard.contains(uid);
+            }else{
+                println!("queue is taken eeping");
+                thread::sleep(std::time::Duration::from_millis(1_500));
+            }
+        }
         // let col:Collection<ConnectionUser> = self.db_client
         // .database(&self.database)
         // .collection(&self.queue_cl);
@@ -218,7 +236,9 @@ impl ExLibService{
         let mut page = 1;
         let mut res = Vec::new();
         loop {
-
+        if page%10 == 0 {
+            thread::sleep(std::time::Duration::from_secs(1));
+        }
         let line = format!("https://api.github.com/users/{}/{}?per_page=100&page={}",username,linker,page);
         let resp = client
         .request(reqwest::Method::GET, line)
@@ -284,5 +304,13 @@ impl ExLibService{
         }
         return holder;       
     }
-
+    // pub async fn try_fetch_lock(lock:Arc<Mutex<HashSet<u32>>>) -> MutexGuard<HashSet<u32>>{
+    //     loop{
+    //         if let Some(res) = lock.try_lock(){
+    //             return res;
+    //         }else{
+    //             thread::sleep(std::time::Duration::from_millis(1_500));
+    //         }
+    //     }
+    // }
 }

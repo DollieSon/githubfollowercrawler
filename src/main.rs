@@ -34,21 +34,22 @@ async fn main() {
     let sh_record = Arc::new(Mutex::new(HashSet::<u32>::new()));
     let u32_size = size_of::<u32>();
 
-    let x = Arc::clone(&sh_queue);
-    let y = Arc::clone(&sh_record);
+    let queue_refer = Arc::clone(&sh_queue);
+    let record_refer = Arc::clone(&sh_record);
 
     println!("Parsing recorded nodes to hashset..");
-    let mut rec_guard = x.lock().await;
+    let mut rec_guard = record_refer.lock().await;
     let rec = get_all_records().await;
     rec_guard.extend(rec.into_iter());
     println!("len: {} , total size {}",rec_guard.capacity(),rec_guard.capacity() * u32_size );
+    drop(rec_guard);
 
     println!("Parsing queue to hashset");
-    let mut que_guard = y.lock().await;
+    let mut que_guard = queue_refer.lock().await;
     let que = get_all_queue().await;
     que_guard.extend(que.into_iter());       
     println!("len: {} , total size {}",que_guard.capacity(),que_guard.capacity() * u32_size );
-
+    drop(que_guard);
 
     // queue_start(mongo_uri, token).await;
     start_with(mongo_uri, token, "DollieSon".to_string(),Arc::clone(&sh_queue),Arc::clone(&sh_record)).await;
@@ -178,11 +179,13 @@ async fn start_with(uri:String,token:String,username:String, sq:Arc<Mutex<HashSe
         username: search.login,
         utype: search.utype
     };
+    println!("fetched user");
     if(!(service.is_queued(&info.id).await) && !(service.is_recorded(&info.id).await)){
         service.upsert_queue(vec![info]).await;
     }
     let mut handle = Vec::new();
-    for _ in 0..5{
+    println!("deploying clones");
+    for _ in 0..3{
         let uri_t = uri.clone();
         let token_t = token.clone();
         let sq = Arc::clone(&sh_queue);

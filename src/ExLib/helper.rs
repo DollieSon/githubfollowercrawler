@@ -9,7 +9,7 @@ use crate::ExLib::model::{ConnectionUser, QueueItem};
 // gets all ids of records in db
 const DATABASE:&str = "github_linked_db";
 const CLC_QUEUE:&str = "Queue";
-const CLC_MAIN:&str = "Recorded";
+const CLC_MAIN:&str = "Record";
 
 pub async fn get_all_records() -> Vec<u32>{
     dotenv().ok();
@@ -21,9 +21,10 @@ pub async fn get_all_records() -> Vec<u32>{
     .collection(CLC_MAIN);
     let mut holder = Vec::new();
     let mut c = col.find(
-         doc! {}
+        doc! {}
     ).await.unwrap();
     while let Some(val) =  c.try_next().await.unwrap(){
+        // println!("{} {}",val.username,val.id);
         holder.push(val.uid);
     }
     return holder;
@@ -42,8 +43,8 @@ pub async fn get_all_queue() -> Vec<u32> {
         doc! {}
     ).await.unwrap();
     while let Some(val) =  c.try_next().await.unwrap(){
+        // println!("{} {}",val.username,val.id);
         holder.push(val.id);
     }
-    return holder;       
+    return holder;
 }
-
