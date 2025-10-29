@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, HashSet}, env, hash::Hash, ops::Mul, slice::GetDisjointMutError, sync::Arc};
+use std::{collections::{HashMap, HashSet}, env, hash::Hash, ops::Mul, slice::GetDisjointMutError, sync::Arc, time::Instant};
 
 use chrono::Utc;
 use dotenvy::dotenv;
@@ -26,6 +26,7 @@ struct Person{
 #[tokio::main]
 async fn main() {
     // println!("Hello, world!");
+    let program_start = Instant::now();
     dotenv().ok();
     let mongo_uri = env::var("MONGO_URI").expect("MONGO URI NOT FOOUND");
     let token = env::var("TOKEN").expect("TOKEN NOT FOOUND");
@@ -51,9 +52,14 @@ async fn main() {
     println!("len: {} , total size {}",que_guard.capacity(),que_guard.capacity() * u32_size );
     drop(que_guard);
 
+    let start_wth_time = Instant::now();
     // queue_start(mongo_uri, token).await;
     start_with(mongo_uri, token, "DollieSon".to_string(),Arc::clone(&sh_queue),Arc::clone(&sh_record)).await;
     // fetch_all_sins(&mongo_uri, &token).await;
+    let elapse_start = start_wth_time.elapsed();
+    let total_elapsed = program_start.elapsed();
+    println!("start_with() took {:.3?} ({} ms)", elapse_start, elapse_start.as_secs_f64() * 1000.0);
+    println!("main took {:.3?} ({} ms)", total_elapsed, total_elapsed.as_secs_f64() * 1000.0);
 }
 
 async fn fetch_all_sins(uri: &String,token: &String) -> HashSet<u32> {
