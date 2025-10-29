@@ -58,8 +58,8 @@ async fn main() {
     // fetch_all_sins(&mongo_uri, &token).await;
     let elapse_start = start_wth_time.elapsed();
     let total_elapsed = program_start.elapsed();
-    println!("start_with() took {:.3?} ({} ms)", elapse_start, elapse_start.as_secs_f64() * 1000.0);
-    println!("main took {:.3?} ({} ms)", total_elapsed, total_elapsed.as_secs_f64() * 1000.0);
+    println!("start_with() took {:.3?} ({} s or {} ms)", elapse_start,elapse_start.as_secs_f64() , elapse_start.as_secs_f64() * 1000.0);
+    println!("main took {:.3?} ({} s or {} ms)", total_elapsed,total_elapsed.as_secs_f64(), total_elapsed.as_secs_f64() * 1000.0);
 }
 
 async fn fetch_all_sins(uri: &String,token: &String) -> HashSet<u32> {
@@ -148,7 +148,7 @@ async fn queue_start(uri:String,token:String,sh_que:Arc<Mutex<HashSet<u32>>>, sh
         let topmost = service.get_topQueue().await;
         if let Ok(x) = topmost{
             let something = x.unwrap();
-            println!("topmost :{}",something.username);
+            // println!("topmost :{}",something.username);
             info = something;
         } else if let Err(e) = topmost {
             println!("Queue is empty / {}",e.to_string());
@@ -158,11 +158,12 @@ async fn queue_start(uri:String,token:String,sh_que:Arc<Mutex<HashSet<u32>>>, sh
         main_loop(&info, &mut service).await; // most important stuff
 
         if loops%10 == 0 {
-            println!("Waiting for a moment...");
+            // println!("Waiting for a moment...");
+            println!("{} loops",loops);
             sleep(Duration::from_secs(3)).await;
         }
         loops +=1;
-        if loops >= 30 {
+        if loops >= 200 {
             break;
         }
     }

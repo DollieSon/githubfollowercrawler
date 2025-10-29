@@ -244,9 +244,12 @@ impl ExLibService{
         .request(reqwest::Method::GET, line)
         .header("User-Agent", "DollieSon")
         .bearer_auth(&self.github_token)
-        .send().await
-        .expect("Erorr on Sending");
-
+        .send().await;
+        if let Err(e) = resp {
+            thread::sleep(std::time::Duration::from_secs(5));
+            continue;
+        }
+        let resp = resp.expect("AHHH I SHOULD NOT BE HERE");
         if !resp.status().is_success(){
             println!("response error");
         }
@@ -269,7 +272,7 @@ impl ExLibService{
         }
         
         if page >= 20 {
-            println!("{} :Yeah, this guy is too much",username);
+            // println!("{} :Yeah, this guy is too much",username);
             break;
         }
         }
