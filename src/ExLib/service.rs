@@ -50,23 +50,6 @@ impl ExLibService{
             queue_ref:Arc::clone(&queue_ref)
         };
 
-        let u32_size = size_of::<u32>();
-
-        let x = Arc::clone(&record_ref);
-        let y = Arc::clone(&queue_ref);
-
-        println!("Parsing recorded nodes to hashset..");
-        let mut rec_guard = x.lock().await;
-        let rec = res.get_all_records().await;
-        rec_guard.extend(rec.into_iter());
-        println!("len: {} , total size {}",rec_guard.capacity(),rec_guard.capacity() * u32_size );
-
-        println!("Parsing queue to hashset");
-        let mut que_guard = y.lock().await;
-        let que = res.get_all_queue().await;
-        que_guard.extend(que.into_iter());       
-        println!("len: {} , total size {}",que_guard.capacity(),que_guard.capacity() * u32_size );
-
         return res;
     }
     pub async fn upsert_queue(&mut self, queue: Vec<QueueItem>){

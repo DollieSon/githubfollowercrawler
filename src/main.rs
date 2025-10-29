@@ -30,8 +30,28 @@ async fn main() {
     let mongo_uri = env::var("MONGO_URI").expect("MONGO URI NOT FOOUND");
     let token = env::var("TOKEN").expect("TOKEN NOT FOOUND");
     
-    queue_start(mongo_uri, token).await;
-    // start_with(mongo_uri, token, "DollieSon".to_string()).await;
+    let sh_queue = Arc::new(Mutex::new(HashSet::<u32>::new()));
+    let sh_record = Arc::new(Mutex::new(HashSet::<u32>::new()));
+    let u32_size = size_of::<u32>();
+
+    let x = Arc::clone(&sh_queue);
+    let y = Arc::clone(&sh_record);
+
+    println!("Parsing recorded nodes to hashset..");
+    let mut rec_guard = x.lock().await;
+    let rec = get_all_records().await;
+    rec_guard.extend(rec.into_iter());
+    println!("len: {} , total size {}",rec_guard.capacity(),rec_guard.capacity() * u32_size );
+
+    println!("Parsing queue to hashset");
+    let mut que_guard = y.lock().await;
+    let que = get_all_queue().await;
+    que_guard.extend(que.into_iter());       
+    println!("len: {} , total size {}",que_guard.capacity(),que_guard.capacity() * u32_size );
+
+
+    // queue_start(mongo_uri, token).await;
+    start_with(mongo_uri, token, "DollieSon".to_string(),Arc::clone(&sh_queue),Arc::clone(&sh_record)).await;
     // fetch_all_sins(&mongo_uri, &token).await;
 }
 
@@ -105,17 +125,15 @@ async fn main_loop(info:&QueueItem,service:&mut ExLibService){
     service.upsert_queue(follow.1).await;
 }
 
-async fn queue_start(uri:String,token:String){
-    let sh_queue = Arc::new(Mutex::new(HashSet::<u32>::new()));
-    let sh_record = Arc::new(Mutex::new(HashSet::<u32>::new()));
+async fn queue_start(uri:String,token:String,sh_que:Arc<Mutex<HashSet<u32>>>, sh_rec: Arc<Mutex<HashSet<u32>>>){
     let mut service = ExLibService::new(
         "github_linked_db".to_string(), 
         "Queue".to_string(),
         "Record".to_string(), 
         token.to_string(), 
         uri,
-        Arc::clone(&sh_record),
-        Arc::clone(&sh_queue)
+        Arc::clone(&sh_rec),
+        Arc::clone(&sh_que)
     ).await;
     let mut info = QueueItem { id: 0, username: "Something".to_string() ,utype: "User".to_string() };
     let mut loops = 1;
@@ -142,9 +160,9 @@ async fn queue_start(uri:String,token:String){
         }
     }
 }
-async fn start_with(uri:String,token:String,username:String){
-    let sh_queue = Arc::new(Mutex::new(HashSet::<u32>::new()));
-    let sh_record = Arc::new(Mutex::new(HashSet::<u32>::new()));
+async fn start_with(uri:String,token:String,username:String, sq:Arc<Mutex<HashSet<u32>>>,sr:Arc<Mutex<HashSet<u32>>>){
+    let sh_queue = Arc::clone(&sq);
+    let sh_record = Arc::clone(&sr);
     let mut service = ExLibService::new(
         "github_linked_db".to_string(), 
         "Queue".to_string(),
@@ -167,8 +185,10 @@ async fn start_with(uri:String,token:String,username:String){
     for _ in 0..5{
         let uri_t = uri.clone();
         let token_t = token.clone();
+        let sq = Arc::clone(&sh_queue);
+        let sr = Arc::clone(&sh_record);
         let h = tokio::spawn(async move{
-            queue_start(uri_t, token_t).await;
+            queue_start(uri_t, token_t,sq,sr).await;
         });
         handle.push(h);
     }
